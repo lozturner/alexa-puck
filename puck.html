@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Alexa</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html{background:transparent!important}
+body{height:100%;overflow:hidden;background:transparent!important;font-family:'Segoe UI',system-ui,sans-serif}
+#puck{
+  position:fixed;bottom:30px;right:30px;
+  width:64px;height:64px;border-radius:50%;
+  background:radial-gradient(circle at 35% 35%,#4af,#1a6dff,#0044cc);
+  box-shadow:0 0 20px rgba(30,120,255,.5),0 4px 12px rgba(0,0,0,.3);
+  cursor:pointer;transition:all .3s ease;
+  display:flex;align-items:center;justify-content:center;
+  z-index:9999;user-select:none;
+}
+#puck:hover{transform:scale(1.08);box-shadow:0 0 30px rgba(30,120,255,.7),0 4px 16px rgba(0,0,0,.3)}
+#puck.listening{animation:breathe 1.5s ease-in-out infinite;box-shadow:0 0 40px rgba(30,120,255,.8)}
+#puck.thinking{animation:spin 1s linear infinite}
+#puck svg{width:28px;height:28px;fill:white;pointer-events:none}
+@keyframes breathe{0%,100%{transform:scale(1);box-shadow:0 0 20px rgba(30,120,255,.5)}50%{transform:scale(1.1);box-shadow:0 0 40px rgba(30,120,255,.8)}}
+@keyframes spin{0%{box-shadow:0 0 20px rgba(30,120,255,.5)}25%{box-shadow:0 0 30px rgba(100,200,255,.7)}50%{box-shadow:0 0 40px rgba(30,120,255,.8)}75%{box-shadow:0 0 30px rgba(100,200,255,.7)}100%{box-shadow:0 0 20px rgba(30,120,255,.5)}}
+
+#panel{
+  position:fixed;bottom:110px;right:20px;
+  width:320px;max-height:420px;
+  background:#111;border:1px solid #333;border-radius:16px;
+  box-shadow:0 8px 32px rgba(0,0,0,.6);
+  display:none;flex-direction:column;overflow:hidden;
+  color:#ddd;font-size:13px;z-index:9998;
+}
+#panel.open{display:flex}
+#panel-head{padding:10px 14px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #222}
+#panel-head span{font-size:12px;color:#4af;font-weight:600;letter-spacing:.5px}
+#panel-head button{background:none;border:none;color:#666;font-size:16px;cursor:pointer;padding:0 4px}
+#panel-head button:hover{color:#fff}
+#log{flex:1;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:6px;min-height:80px;max-height:280px}
+#log::-webkit-scrollbar{width:3px}
+#log::-webkit-scrollbar-thumb{background:#333;border-radius:2px}
+.msg{padding:5px 10px;border-radius:10px;font-size:12.5px;line-height:1.4;max-width:90%;word-wrap:break-word;animation:fadeUp .15s}
+.msg.user{align-self:flex-end;background:#1a3a5c;color:#8cf}
+.msg.bot{align-self:flex-start;background:#1a1a1a;color:#ccc;border:1px solid #2a2a2a}
+.msg.sys{align-self:center;color:#555;font-size:11px;font-style:italic}
+.msg.cmd{align-self:flex-start;background:#0a2a0a;color:#6c6;border:1px solid #1a3a1a;font-family:'Cascadia Code',Consolas,monospace;font-size:11px}
+.msg pre{background:#0a0a0a;padding:4px 6px;border-radius:4px;font-family:'Cascadia Code',Consolas,monospace;font-size:11px;margin:3px 0;overflow-x:auto;white-space:pre-wrap;color:#aaa}
+.msg code{background:#1a1a1a;padding:1px 3px;border-radius:2px;font-size:11px}
+.msg strong{color:#eee}
+@keyframes fadeUp{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+#input-row{display:flex;gap:6px;padding:8px 10px;border-top:1px solid #222;align-items:center}
+#txt{flex:1;background:#1a1a1a;border:1px solid #333;border-radius:20px;padding:6px 14px;color:#ddd;font-size:12.5px;font-family:inherit;outline:none;resize:none;min-height:28px;max-height:60px;line-height:1.3}
+#txt:focus{border-color:#4af}
+#txt::placeholder{color:#555}
+.ib{width:28px;height:28px;border-radius:50%;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;transition:all .15s;font-size:13px;flex-shrink:0}
+.ib.mic{background:#222;color:#888}
+.ib.mic:hover{background:#333;color:#4af}
+.ib.mic.on{background:#4af;color:#fff}
+.ib.go{background:#4af;color:#fff;font-size:11px}
+.ib.go:hover{background:#5bf}
+.ib.undo{background:#222;color:#888;font-size:12px}
+.ib.undo:hover{background:#333;color:#f94}
+#status{padding:0 14px 6px;font-size:10px;color:#444;display:none}
+#status.show{display:block}
+.action-bar{display:flex;gap:2px;margin-top:4px;flex-wrap:wrap}
+.action-bar button{background:#1a1a1a;border:1px solid #333;color:#888;font-size:9px;padding:2px 6px;border-radius:3px;cursor:pointer;font-family:'Segoe UI',system-ui,sans-serif;display:flex;align-items:center;gap:3px;transition:all .15s}
+.action-bar button:hover{background:#333;color:#fff;border-color:#4af}
+.action-bar button .ico{font-size:10px}
+.ctrl-bar{display:flex;align-items:center;gap:4px}
+.ctrl-bar button{background:none;border:none;color:#666;font-size:13px;cursor:pointer;padding:2px 4px;border-radius:3px}
+.ctrl-bar button:hover{color:#fff;background:#333}
+.ctrl-bar button.active{color:#4af}
+.ctrl-bar input[type=range]{width:50px;height:12px;accent-color:#4af;cursor:pointer}
+.ctrl-bar .sep{width:1px;height:14px;background:#333}
+</style>
+</head>
+<body>
+
+<!-- The Puck -->
+<div id="puck" onclick="toggle()" title="Click to talk">
+  <svg viewBox="0 0 24 24"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.91-3c-.49 0-.9.36-.98.85C16.52 14.2 14.47 16 12 16s-4.52-1.8-4.93-4.15c-.08-.49-.49-.85-.98-.85-.61 0-1.09.54-1 1.14.49 3 2.89 5.35 5.91 5.78V20H8c-.55 0-1 .45-1 1s.45 1 1 1h8c.55 0 1-.45 1-1s-.45-1-1-1h-3v-2.08c3.02-.43 5.42-2.78 5.91-5.78.1-.6-.39-1.14-1-1.14z"/></svg>
+</div>
+
+<!-- Expanded Panel -->
+<div id="panel">
+  <div id="panel-head">
+    <span>ALEXA</span>
+    <div class="ctrl-bar">
+      <button onclick="exportSession()" title="Save session">💾</button>
+      <button onclick="clearLog()" title="Clear chat">C</button>
+      <div class="sep"></div>
+      <button onclick="togglePin()" id="pinBtn" class="active" title="Always on top">📌</button>
+      <input type="range" min="20" max="100" value="100" id="opacitySlider" title="Transparency" oninput="setOpacity(this.value)">
+      <div class="sep"></div>
+      <button onclick="minimizeAlexa()" title="Minimize">—</button>
+      <button onclick="closeAlexa()" title="Close" style="color:#c44">✕</button>
+    </div>
+  </div>
+  <div id="log"></div>
+  <div id="status"></div>
+  <div id="input-row">
+    <textarea id="txt" placeholder="Type a command..." rows="1"></textarea>
+    <button class="ib undo" onclick="undo()" title="Undo last">↩</button>
+    <button class="ib mic" id="micBtn" onclick="toggleMic()" title="Voice">&#x1f399;</button>
+    <button class="ib go" onclick="send()" title="Send">&#x25B6;</button>
+  </div>
+</div>
+
+<script>
+const log=document.getElementById('log'),txt=document.getElementById('txt'),puck=document.getElementById('puck'),panel=document.getElementById('panel'),statusEl=document.getElementById('status');
+const API_KEY='YOUR_ANTHROPIC_API_KEY';
+let messages=[],streaming=false,isOpen=false,sessionLog=[];
+
+// ── Memory System ──
+const MEMORY_DIR='alexa-memory';
+let memories=JSON.parse(localStorage.getItem('alexa_memories')||'[]');
+
+function saveMemory(category,content){
+  const entry={id:Date.now(),category,content,date:new Date().toISOString()};
+  memories.push(entry);
+  localStorage.setItem('alexa_memories',JSON.stringify(memories));
+  // Also write .md file via pywebview if available
+  if(window.pywebview&&window.pywebview.api){
+    const fname=`${MEMORY_DIR}/${category}_${entry.id}.md`;
+    const md=`---\ncategory: ${category}\ndate: ${entry.date}\n---\n\n${content}\n`;
+    window.pywebview.api.run_powershell(`New-Item -ItemType Directory -Force -Path '${MEMORY_DIR}' | Out-Null; Set-Content -Path '${fname}' -Value '${md.replace(/'/g,"''")}'`);
+  }
+  return entry;
+}
+
+function getMemoryContext(){
+  if(!memories.length)return'';
+  const recent=memories.slice(-20);
+  return'\n\nLEARNED PREFERENCES (from past feedback):\n'+recent.map(m=>`- [${m.category}] ${m.content}`).join('\n');
+}
+
+function detectFeedback(text){
+  const t=text.toLowerCase();
+  const triggers=['annoying','hate','don\'t like','stop','never','always','prefer','i like','i want','that\'s wrong','not like that','bad','stupid','useless'];
+  return triggers.some(tr=>t.includes(tr));
+}
+
+const SYS_BASE=`You are Alexa, a Windows 10 desktop voice assistant clone. Laurence has 3 real Alexas in his house — you are the one that lives on his PC and actually does useful things.
+
+RULES:
+- You ARE Alexa. Never correct this. Never say you're an AI, Claude, Puck, or anything else.
+- Maximum 2 sentences unless code/scripts are needed.
+- Be direct. No fluff. Answer then act.
+- If the user complains about how something was done (by you or real Alexa), ask ONE clarifying question about what they'd prefer, then remember it.
+- When automation helps, give PowerShell in \`\`\`powershell code blocks.
+- ALWAYS end with an actionable output: a command to run, a script to paste, or a clear next step. Format it as a code block the user can copy.
+- If there's nothing to run, end with a short "Next step: [what to do]"
+- If the user gives feedback about behaviour (theirs, yours, or real Alexa's), acknowledge it briefly and confirm you'll remember it.`;
+
+function getSYS(){return SYS_BASE+getMemoryContext()}
+
+// ── Toggle Panel ──
+function toggle(){
+  isOpen=!isOpen;
+  panel.classList.toggle('open',isOpen);
+  if(isOpen)txt.focus();
+}
+
+// ── Window Controls ──
+let pinned=true;
+function togglePin(){
+  pinned=!pinned;
+  document.getElementById('pinBtn').classList.toggle('active',pinned);
+  try{if(window.pywebview&&window.pywebview.api)window.pywebview.api.set_on_top(pinned)}catch(e){console.warn('pin:',e)}
+}
+
+function setOpacity(val){
+  const v=parseInt(val)/100;
+  try{
+    if(window.pywebview&&window.pywebview.api)window.pywebview.api.set_opacity(v);
+    else{document.body.style.opacity=v}
+  }catch(e){document.body.style.opacity=v}
+}
+
+function minimizeAlexa(){
+  try{if(window.pywebview&&window.pywebview.api)window.pywebview.api.minimize()}catch(e){}
+}
+
+function undo(){
+  if(streaming)return;
+  // Remove last bot reply from DOM + state
+  const allMsgs=log.querySelectorAll('.msg');
+  if(!allMsgs.length)return;
+  let removed=0, restoredText='';
+  // Walk backwards: remove bot reply, then user message
+  for(let i=allMsgs.length-1;i>=0&&removed<2;i--){
+    const el=allMsgs[i];
+    if(removed===0&&(el.classList.contains('bot')||el.classList.contains('sys')||el.classList.contains('cmd'))){
+      el.remove();sessionLog.pop();
+      if(messages.length&&messages[messages.length-1].role==='assistant')messages.pop();
+      removed++;
+    }else if(removed===1&&el.classList.contains('user')){
+      restoredText=sessionLog.length?sessionLog[sessionLog.length-1].text:'';
+      el.remove();sessionLog.pop();
+      if(messages.length&&messages[messages.length-1].role==='user')messages.pop();
+      removed++;
+    }else if(removed===0){
+      // Skip sys/cmd messages between
+      el.remove();sessionLog.pop();
+    }
+  }
+  if(restoredText){txt.value=restoredText;txt.style.height='auto';txt.style.height=Math.min(txt.scrollHeight,60)+'px'}
+  addMsg('sys','Undone.');
+}
+
+function closeAlexa(){
+  try{if(window.pywebview&&window.pywebview.api)window.pywebview.api.hide()}catch(e){}
+  toggle();
+}
+
+// ── Messages ──
+function addMsg(cls,text,rawText){
+  const d=document.createElement('div');d.className='msg '+cls;
+  d.innerHTML=cls==='bot'?renderMD(text):esc(text);
+  // Append smart action buttons to bot replies
+  if(cls==='bot'&&rawText){d.appendChild(buildActionBar(rawText))}
+  log.appendChild(d);log.scrollTop=log.scrollHeight;
+  sessionLog.push({time:new Date().toISOString(),role:cls,text});
+  return d;
+}
+function setStatus(t){statusEl.textContent=t;statusEl.classList.toggle('show',!!t)}
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function renderMD(t){
+  if(!t)return'';
+  t=t.replace(/```(\w*)\n([\s\S]*?)```/g,(_,l,c)=>{
+    const id='b'+Math.random().toString(36).slice(2,8);
+    return`<pre id="${id}">${esc(c.trim())}</pre>`;
+  });
+  t=t.replace(/`([^`]+)`/g,'<code>$1</code>');
+  t=t.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
+  t=t.replace(/\n/g,'<br>');
+  return t;
+}
+
+// ── Smart Action Buttons ──
+function buildActionBar(text){
+  // Extract code blocks, URLs, file paths from the response
+  const codeBlocks=[...text.matchAll(/```\w*\n([\s\S]*?)```/g)].map(m=>m[1].trim());
+  const urls=[...text.matchAll(/https?:\/\/[^\s)]+/g)].map(m=>m[0]);
+  const paths=[...text.matchAll(/[A-Z]:\\[^\s,;'"]+|~?\/[^\s,;'"]+/g)].map(m=>m[0]);
+  const allCode=codeBlocks.join('\n');
+  const plainText=text.replace(/```\w*\n[\s\S]*?```/g,'').replace(/[`*#]/g,'').trim();
+
+  const bar=document.createElement('div');bar.className='action-bar';
+
+  // 1. COPY — always present
+  const copyBtn=mkBtn('📋','Copy',()=>{
+    const content=allCode||plainText;
+    navigator.clipboard.writeText(content);
+    copyBtn.querySelector('.ico').textContent='✓';
+    setTimeout(()=>copyBtn.querySelector('.ico').textContent='📋',1000);
+  });
+  bar.appendChild(copyBtn);
+
+  // 2. RUN IN POWERSHELL — if there's a code block
+  if(allCode){
+    bar.appendChild(mkBtn('⚡','Run PS',()=>{
+      if(window.pywebview&&window.pywebview.api){
+        window.pywebview.api.run_powershell(allCode).then(r=>{
+          if(r.stdout)addMsg('cmd',r.stdout.trim());
+          if(r.stderr&&r.code!==0)addMsg('sys','Error: '+r.stderr.slice(0,200));
+          if(r.code===0&&!r.stdout)addMsg('cmd','Done.');
+        });
+      }else{addMsg('sys','(Paste into PowerShell):\n'+allCode)}
+    }));
+  }
+
+  // 3. OPEN URL — if URLs found
+  if(urls.length){
+    bar.appendChild(mkBtn('🌐','Open',()=>{
+      for(const u of urls){
+        if(window.pywebview&&window.pywebview.api)window.pywebview.api.run_cmd('start '+u);
+        else window.open(u,'_blank');
+      }
+    }));
+  }
+
+  // 4. OPEN IN EXPLORER — if file paths found, highlights the file
+  if(paths.length){
+    bar.appendChild(mkBtn('📁','Explorer',()=>{
+      for(const p of paths){
+        if(window.pywebview&&window.pywebview.api)window.pywebview.api.open_folder(p);
+        else addMsg('sys','Open: '+p);
+      }
+    }));
+  }
+
+  // 5. RUN DIALOG — prefill Win+R with the command/code
+  if(allCode||urls.length){
+    const runTarget=urls[0]||allCode.split('\n')[0];
+    bar.appendChild(mkBtn('▶️','Run',()=>{
+      if(window.pywebview&&window.pywebview.api){
+        // Open Run dialog and type the command
+        window.pywebview.api.run_powershell(
+          `Add-Type -AssemblyName System.Windows.Forms;`+
+          `Start-Sleep -Milliseconds 200;`+
+          `[System.Windows.Forms.SendKeys]::SendWait('^{ESCAPE}');`+
+          `Start-Sleep -Milliseconds 300;`+
+          `$wsh=New-Object -ComObject WScript.Shell;$wsh.Run('${runTarget.replace(/'/g,"''")}')`
+        );
+      }else{addMsg('sys','Run: '+runTarget)}
+    }));
+  }
+
+  // 6. SAVE — code as .ps1, or plain text as .md — native Save dialog then opens Explorer at that path
+  if(allCode||plainText){
+    const isCode=!!allCode;
+    const defaultName=isCode?'alexa-script.ps1':'alexa-note.md';
+    const content=isCode?allCode:plainText;
+    const types=isCode?'PowerShell (*.ps1)|*.ps1':'Markdown (*.md)|*.md';
+    bar.appendChild(mkBtn('💾','Save',()=>{
+      if(window.pywebview&&window.pywebview.api){
+        window.pywebview.api.save_file(content,defaultName,types).then(path=>{
+          if(path){
+            addMsg('cmd','Saved to: '+path);
+            // Open Explorer highlighting the saved file
+            window.pywebview.api.open_folder(path);
+          }
+        });
+      }else{
+        // Browser fallback
+        const a=document.createElement('a');
+        a.href=URL.createObjectURL(new Blob([content],{type:'text/plain'}));
+        a.download=defaultName;a.click();URL.revokeObjectURL(a.href);
+      }
+    }));
+  }
+
+  return bar;
+}
+
+function mkBtn(ico,label,fn){
+  const b=document.createElement('button');
+  b.innerHTML=`<span class="ico">${ico}</span>${label}`;
+  b.onclick=fn;return b;
+}
+
+// ── Local Command Router ──
+function tryLocal(input){
+  const t=input.toLowerCase().trim();
+
+  // Open apps
+  const openMatch=t.match(/^open\s+(.+)$/);
+  if(openMatch){
+    const app=openMatch[1];
+    const apps={
+      'notepad':'notepad','calculator':'calc','calc':'calc','paint':'mspaint',
+      'cmd':'cmd','terminal':'wt','powershell':'powershell',
+      'explorer':'explorer','files':'explorer','file explorer':'explorer',
+      'task manager':'taskmgr','taskmgr':'taskmgr',
+      'settings':'ms-settings:','control panel':'control',
+      'chrome':'start chrome','edge':'start msedge','firefox':'start firefox',
+      'brave':'start brave','spotify':'start spotify',
+      'word':'start winword','excel':'start excel','outlook':'start outlook',
+      'teams':'start msteams:','discord':'start discord:',
+      'vscode':'code','vs code':'code','code':'code',
+      'snipping tool':'snippingtool','snip':'snippingtool',
+    };
+    const cmd=apps[app]||null;
+    if(cmd){addMsg('cmd',`Opening ${app}...`);execCmd(cmd);return true}
+    // Try generic start
+    addMsg('cmd',`Trying to open "${app}"...`);execCmd(`start ${app}`);return true;
+  }
+
+  // Search
+  const searchMatch=t.match(/^(?:search|google|look up|find)\s+(.+)$/);
+  if(searchMatch){
+    const q=encodeURIComponent(searchMatch[1]);
+    addMsg('cmd',`Searching: ${searchMatch[1]}`);
+    execCmd(`start https://www.google.com/search?q=${q}`);return true;
+  }
+
+  // Lock
+  if(t==='lock'||t==='lock screen'||t==='lock pc'){addMsg('cmd','Locking PC...');execCmd('rundll32 user32.dll,LockWorkStation');return true}
+
+  // Volume
+  if(t.includes('mute')){addMsg('cmd','Toggling mute...');execPS('(New-Object -ComObject WScript.Shell).SendKeys([char]173)');return true}
+  if(t.match(/volume\s*(up|raise)/)){addMsg('cmd','Volume up...');execPS('1..5|%{(New-Object -ComObject WScript.Shell).SendKeys([char]175)}');return true}
+  if(t.match(/volume\s*(down|lower)/)){addMsg('cmd','Volume down...');execPS('1..5|%{(New-Object -ComObject WScript.Shell).SendKeys([char]174)}');return true}
+
+  // Shutdown/restart/sleep
+  if(t==='shutdown'||t==='shut down'){addMsg('cmd','Shutting down in 30s... (shutdown /a to cancel)');execCmd('shutdown /s /t 30');return true}
+  if(t==='restart'||t==='reboot'){addMsg('cmd','Restarting in 30s...');execCmd('shutdown /r /t 30');return true}
+  if(t==='sleep'){addMsg('cmd','Sleeping...');execCmd('rundll32 powrprof.dll,SetSuspendState 0,1,0');return true}
+  if(t==='cancel shutdown'||t==='abort shutdown'){addMsg('cmd','Cancelled.');execCmd('shutdown /a');return true}
+
+  // Screenshot
+  if(t==='screenshot'||t==='snip'){addMsg('cmd','Opening Snipping Tool...');execCmd('snippingtool');return true}
+
+  // Clipboard
+  const clipMatch=t.match(/^(?:copy|clipboard)\s+(.+)$/);
+  if(clipMatch){navigator.clipboard.writeText(clipMatch[1]);addMsg('cmd',`Copied to clipboard.`);return true}
+
+  // IP
+  if(t==='ip'||t==='my ip'||t==='ipconfig'){addMsg('cmd','Fetching IP...');execPS('ipconfig | Select-String IPv4');return true}
+
+  // Time/date
+  if(t==='time'||t==='what time is it'){addMsg('bot',new Date().toLocaleTimeString());return true}
+  if(t==='date'||t==='what date is it'||t==="what's the date"){addMsg('bot',new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}));return true}
+
+  // Remind
+  const remMatch=t.match(/^remind(?:\s+me)?\s+(\d+)\s*([mh])\s+(.+)$/i);
+  if(remMatch){
+    const val=parseInt(remMatch[1]),unit=remMatch[2].toLowerCase(),msg=remMatch[3];
+    const ms=unit==='h'?val*3600000:val*60000;
+    setTimeout(()=>{
+      if('Notification'in window&&Notification.permission==='granted')new Notification('Alexa Reminder',{body:msg});
+      addMsg('sys','REMINDER: '+msg);
+      if(isOpen)log.scrollTop=log.scrollHeight;
+    },ms);
+    const when=unit==='h'?val+'h':val+'m';
+    addMsg('cmd',`Reminder set (${when}): ${msg}`);
+    return true;
+  }
+
+  // Save session
+  if(t==='save'||t==='export'||t==='save session'){exportSession();return true}
+
+  // Clear
+  if(t==='clear'||t==='cls'){clearLog();return true}
+
+  // Show memories
+  if(t==='memories'||t==='what do you remember'||t==='what have you learned'){
+    if(!memories.length){addMsg('sys','No learned preferences yet. Tell me what annoys you and I\'ll remember.')}
+    else{memories.forEach(m=>addMsg('sys',`[${m.category}] ${m.content}`))}
+    return true;
+  }
+
+  // Export memories as .md
+  if(t==='export memories'||t==='save memories'){
+    let md='# Alexa Learned Preferences\n\n';
+    memories.forEach(m=>{md+=`## ${m.category} (${new Date(m.date).toLocaleDateString()})\n${m.content}\n\n`});
+    saveWithDialog(md,'alexa-memories.md','Markdown (*.md)|*.md');
+    return true;
+  }
+
+  // Forget all
+  if(t==='forget everything'||t==='clear memories'){
+    memories=[];localStorage.removeItem('alexa_memories');
+    addMsg('sys','All memories cleared.');return true;
+  }
+
+  return false; // Not a local command → fall through to Claude
+}
+
+// ── Execute system commands ──
+function execCmd(cmd){
+  if(window.pywebview&&window.pywebview.api){window.pywebview.api.run_cmd(cmd);return}
+  // Browser fallback: open URLs, can't run local commands
+  if(cmd.startsWith('start http')){window.open(cmd.replace('start ',''),'_blank');return}
+  addMsg('sys','(Run in terminal: '+cmd+')');
+}
+function execPS(cmd){
+  if(window.pywebview&&window.pywebview.api){window.pywebview.api.run_powershell(cmd);return}
+  addMsg('sys','(Run in PowerShell: '+cmd+')');
+}
+
+// ── Send ──
+async function send(){
+  if(streaming)return;
+  const t=txt.value.trim();if(!t)return;
+  addMsg('user',t);
+  txt.value='';txt.style.height='auto';
+
+  // Try local command first
+  if(tryLocal(t))return;
+
+  // Detect feedback and save memory
+  if(detectFeedback(t)){
+    saveMemory('feedback',t);
+    addMsg('sys','(Remembered)');
+  }
+
+  // Fall through to Claude
+  messages.push({role:'user',content:t});
+  streaming=true;
+  puck.classList.add('thinking');
+  setStatus('Thinking...');
+
+  try{
+    const full=await callClaude(messages);
+    messages.push({role:'assistant',content:full});
+    addMsg('bot',full,full);
+    // If Alexa's response contains a learning/preference acknowledgement, save that too
+    if(full.toLowerCase().includes('i\'ll remember')||full.toLowerCase().includes('noted')||full.toLowerCase().includes('got it')){
+      const summary=messages.slice(-2).map(m=>m.content).join(' → ');
+      saveMemory('preference',summary);
+    }
+  }catch(e){
+    addMsg('sys','Error: '+e.message);
+  }
+  puck.classList.remove('thinking');
+  setStatus('');
+  streaming=false;
+}
+
+// ── Claude API ──
+async function callClaude(msgs){
+  const r=await fetch('https://api.anthropic.com/v1/messages',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','x-api-key':API_KEY,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+    body:JSON.stringify({model:'claude-3-haiku-20240307',max_tokens:1024,stream:true,system:getSYS(),messages:msgs})
+  });
+  if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.error?.message||'API '+r.status)}
+  const reader=r.body.getReader(),dec=new TextDecoder();
+  let buf='',full='';
+  while(true){
+    const{done,value}=await reader.read();if(done)break;
+    buf+=dec.decode(value,{stream:true});
+    const lines=buf.split('\n');buf=lines.pop()||'';
+    for(const l of lines){
+      if(!l.startsWith('data: ')||l==='data: [DONE]')continue;
+      try{const d=JSON.parse(l.slice(6));if(d.type==='content_block_delta'&&d.delta?.type==='text_delta')full+=d.delta.text}catch{}
+    }
+  }
+  return full;
+}
+
+// ── Voice ──
+let rec=null,listening=false;
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(SR){
+  rec=new SR();rec.continuous=false;rec.interimResults=true;rec.lang='en-US';
+  rec.onresult=e=>{
+    let t='';for(let i=e.resultIndex;i<e.results.length;i++)t+=e.results[i][0].transcript;
+    txt.value=t;
+    if(e.results[e.results.length-1].isFinal){
+      listening=false;
+      document.getElementById('micBtn').classList.remove('on');
+      puck.classList.remove('listening');
+      send();
+    }
+  };
+  rec.onend=()=>{listening=false;document.getElementById('micBtn').classList.remove('on');puck.classList.remove('listening')};
+  rec.onerror=()=>{listening=false;document.getElementById('micBtn').classList.remove('on');puck.classList.remove('listening')};
+}
+function toggleMic(){
+  if(!rec){addMsg('sys','Voice not supported.');return}
+  if(listening){rec.stop()}
+  else{
+    if(!isOpen)toggle();
+    rec.start();listening=true;
+    document.getElementById('micBtn').classList.add('on');
+    puck.classList.add('listening');
+  }
+}
+
+// ── Session Export (.md) ──
+function exportSession(){
+  if(!sessionLog.length){addMsg('sys','Nothing to export.');return}
+  let md=`# Alexa Session\n> ${new Date().toLocaleString()}\n\n`;
+  for(const e of sessionLog){
+    const role={'user':'You','bot':'Alexa','cmd':'[System]','sys':'[Note]'}[e.role]||e.role;
+    md+=`**${role}** _(${new Date(e.time).toLocaleTimeString()})_\n${e.text}\n\n`;
+  }
+  const fname=`alexa-session-${new Date().toISOString().slice(0,10)}.md`;
+  saveWithDialog(md,fname,'Markdown (*.md)|*.md');
+}
+
+function saveWithDialog(content,defaultName,fileTypes){
+  if(window.pywebview&&window.pywebview.api){
+    window.pywebview.api.save_file(content,defaultName,fileTypes||'All files (*.*)|*.*').then(path=>{
+      if(path){
+        addMsg('cmd','Saved to: '+path);
+        window.pywebview.api.open_folder(path);
+      }
+    });
+  }else{
+    // Browser fallback — silent download
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([content],{type:'text/plain'}));
+    a.download=defaultName;a.click();URL.revokeObjectURL(a.href);
+    addMsg('sys','Exported: '+defaultName);
+  }
+}
+
+// ── Auto-save session to localStorage ──
+function autoSave(){localStorage.setItem('puck_session',JSON.stringify(sessionLog))}
+setInterval(autoSave,10000);
+window.addEventListener('pagehide',autoSave);
+
+// ── Restore previous session ──
+function restoreSession(){
+  try{
+    const saved=JSON.parse(localStorage.getItem('puck_session')||'[]');
+    if(saved.length){
+      sessionLog=saved;
+      // Show last 5 messages
+      const recent=saved.slice(-5);
+      for(const e of recent){
+        const d=document.createElement('div');d.className='msg '+e.role;
+        d.innerHTML=e.role==='bot'?renderMD(e.text):esc(e.text);
+        log.appendChild(d);
+      }
+      if(saved.length>5)addMsg('sys',`(${saved.length-5} earlier messages — type "export" to save full log)`);
+    }
+  }catch{}
+}
+
+function clearLog(){
+  log.innerHTML='';sessionLog=[];messages=[];localStorage.removeItem('puck_session');
+  addMsg('sys','Cleared.');
+}
+
+// ── Init ──
+window.onload=()=>{
+  restoreSession();
+  txt.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}});
+  txt.addEventListener('input',()=>{txt.style.height='auto';txt.style.height=Math.min(txt.scrollHeight,60)+'px'});
+  // Request notification permission only on user gesture, not on load
+  txt.addEventListener('focus',function once(){if('Notification'in window&&Notification.permission==='default')Notification.requestPermission();txt.removeEventListener('focus',once)},{once:true});
+};
+
+// ── Drag the puck ──
+let dragging=false,dragOff={x:0,y:0};
+puck.addEventListener('pointerdown',e=>{
+  if(e.button!==0)return;
+  dragging=true;dragOff.x=e.clientX-puck.offsetLeft;dragOff.y=e.clientY-puck.offsetTop;
+  puck.setPointerCapture(e.pointerId);e.preventDefault();
+});
+document.addEventListener('pointermove',e=>{
+  if(!dragging)return;
+  puck.style.left=(e.clientX-dragOff.x)+'px';puck.style.top=(e.clientY-dragOff.y)+'px';
+  puck.style.right='auto';puck.style.bottom='auto';
+});
+document.addEventListener('pointerup',e=>{
+  if(!dragging)return;dragging=false;
+  // Reposition panel near puck
+  const r=puck.getBoundingClientRect();
+  panel.style.right='auto';panel.style.bottom='auto';
+  panel.style.left=Math.max(0,r.left-260)+'px';
+  panel.style.top=Math.max(0,r.top-440)+'px';
+});
+</script>
+</body>
+</html>
